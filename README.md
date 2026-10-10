@@ -1,0 +1,340 @@
+# @hiro-ai/sdk — TypeScript SDK
+
+A typed client for your Hiro workspace's agents, plus `hiro generate`, which writes a
+module with one handle per agent so an editor (or an AI coding tool) can see which
+agents exist and what they return without a network call.
+
+```bash
+npm install @hiro-ai/sdk
+export HIRO_API_KEY=hiro_sk_...
+npx hiro generate --out src/hiro.generated.ts
+```
+
+```ts
+import { hiro } from "./hiro.generated";
+
+const answer = await hiro.supportBot.ask("do you ship to Canada?", { user: "u_123" });
+if (answer !== null) {                  // null when the run paused for human input
+  console.log(answer.answer);
+}
+```
+
+Every handle carries the agent's **id**; the slug only ever names the TypeScript
+property, so renaming an agent in the console never silently retargets a call. Commit
+the generated file — it is what makes the agent surface reviewable in a diff.
+
+## Building agents from your coding agent
+
+One command registers this workspace's MCP server with whichever coding agents you have
+installed — **Claude Code**, **Cursor**, **Codex**, **VS Code**, **opencode**,
+**Windsurf** — so you can build Hiro agents from inside the editor you are already in:
+
+```bash
+export HIRO_API_KEY=hiro_sk_...            # needs the mcp:control:write scope to author
+uvx --from hiro-ai hiro mcp configure      # requires uv; installs nothing into your project
+```
+
+The installer currently ships in the Python distribution only, and it writes editor config
+rather than anything JavaScript, so `uvx` is the supported route from a JS project too —
+`npx hiro mcp configure` is not wired up yet. The server it registers is the same one
+regardless, and `hiro_scaffold_client` emits **TypeScript** on request:
+
+```ts
+const scaffold = await hiro.raw.post("/v1/mcp", { /* … */ });   // or just ask your editor
+```
+
+In your editor: *"create a Hiro agent that triages support email, then wire it into this
+repo."* New agents are created as **drafts** — nothing serves traffic until you publish it.
+
+> `configure` writes your API key into each host's config file and prints every file it
+> touched. Those files are secrets: do not commit them.
+
+## Agent spec: export, import, validate
+
+Every agent can be written out as one versioned document, `apiVersion: hiro.ai/v1`, in YAML
+or JSON. The same format is used for import and for Marketplace listings, and it never
+carries a credential. The full reference is at https://docs.hiro.ai/reference/agent-spec/.
+
+```ts
+const exported = await client.agent("<agent id>").spec.get({ format: "yaml" });
+const checked = await client.agentSpecs.validate(exported.document);
+const imported = await client.agentSpecs.importSpec(exported.document, {
+  includeSampleDocuments: false,
+});
+```
+
+`agent.spec.diff(document)` previews a draft change and `agent.spec.saveDraft(document)`
+stages it. An agent bought on the Marketplace answers 403 `agent_sealed`.
+
+## Generating
+
+`hiro generate` reads your workspace manifest and emits one module: an output interface
+per agent's `output_schema`, a row interface per agent-owned table, a handle per agent,
+and a `hiro` root that collects them. Re-run it after changing an agent's schema and
+every call site that no longer matches stops compiling.
+
+```bash
+npx hiro generate                       # writes src/hiro.generated.ts
+npx hiro generate --out src/api.ts      # somewhere else
+npx hiro generate --check               # CI: non-zero when the file is stale
+```
+
+## Runtime
+
+```ts
+import { createClient } from "@hiro-ai/sdk";
+
+const client = createClient();          // HIRO_API_KEY, HIRO_API_BASE, HIRO_PRODUCT
+const agent = client.agent("3f1a6c22-0f4e-4b5a-9c3d-2e6f8a1b4c5d");
+
+await agent.ask("hi");                  // the structured output, or null if paused
+await agent.run("hi");                  // the whole envelope, including the ids
+await agent.resume({ conversation: "c_1", thread: "t_1" }, "yes");
+
+await agent.knowledge.search("refunds");
+await agent.runs.list({ limit: 25, offset: 50 });   // every collection pages
+await agent.tables.rows("tbl_1").insert({ subject: "Damaged" });
+await agent.memory.add("prefers email", { user: "u_123" });  // your own id, not a Hiro row id
+```
+
+### Capabilities
+
+An agent carries two capability lists, and they are *not* interchangeable:
+`enabled_modules` holds MODULE keys and picks how a turn is routed, `enabled_tools`
+holds TOOL keys and picks what that turn can call. Each has its own catalog.
+
+```ts
+await client.catalog.modules();         // assignable as enabled_modules
+await client.catalog.tools();           // assignable as enabled_tools
+
+await agent.capabilities.get();         // { modules: [...], tools: [...] }
+await agent.capabilities.set({ modules: ["summarize"] });   // tools left untouched
+await agent.capabilities.set({ tools: [NO_TOOLS_KEY] });    // grant no tools at all
+
+await agent.runtimeManifest("draft");   // what a release actually resolves to
+```
+
+`capabilities.set` takes one options object on purpose. An omitted list is never sent,
+because `enabled_tools: []` does not mean "no tools" — it means *every* tool.
+
+`client.isolatedAgent(id)` is the same handle for an agent that partitions data per end
+user: the compiler requires `{ user }` on every run, and the runtime refuses a call that
+arrives without one anyway.
+
+Anything the facade does not name is still reachable and still typed:
+
+```ts
+await client.raw.get("/v1/agents?limit=100");
+await client.raw.post("/v1/agents", { name: "Refund Bot" });
+```
+
+## Streaming
+
+`stream()` yields the API's own named SSE frames, so a `switch` over `event` is
+exhaustive and adding a frame server-side surfaces as a type error rather than silence.
+
+```ts
+for await (const frame of agent.stream("where is order #4471?", { user: "u_123" })) {
+  if (frame.event === "token") process.stdout.write(frame.data.text);
+  if (frame.event === "tool") console.log(`[${frame.data.name}]`);
+  if (frame.event === "needs_input") console.log(frame.data.question);
+  if (frame.event === "result") console.log(frame.data.output);
+}
+```
+
+## Stop, regenerate, edit and switch answers
+
+The chat controls a user expects from a chat window. None of them is a new way to run
+the agent: a regenerate or an edit moves the conversation onto a new branch and then
+runs the ordinary `run()` or `stream()` on it, so every run option keeps its meaning.
+Pass the same `user` you run with; a browser or public key must always name the end user.
+
+```ts
+const user = "u_123";
+
+// 1. Stop a stream part way. The status frame carries the run id; stop() asks the server
+//    to end the run, and the stream still finishes with a "result" frame whose status is
+//    "stopped" and whose message is the partial answer, then "done".
+const stream = agent.stream("Write a long summary of our refund policy.", { user });
+let received = "";
+let stopped = false;
+for await (const frame of stream) {
+  if (frame.event === "token") {
+    received += frame.data.text;
+    if (received.length > 200 && !stopped) {
+      await stream.stop();
+      stopped = true;
+    }
+  }
+  if (frame.event === "result") console.log("status:", frame.data.status); // "stopped"
+}
+console.log(stream.runId, stream.result?.message);
+// Elsewhere, holding only the run id: await agent.stopStream(runId)
+
+// 2. Ask, then read the conversation back: only the active branch, each turn listing
+//    its alternatives in sibling_ids.
+const first = await agent.run("Where is order #4471?", { user });
+const conversation = first.conversation_id!;
+const messages = await agent.conversations.messages(conversation);
+const reply = messages[messages.length - 1]!;
+const question = messages[messages.length - 2]!;
+
+// 3. Regenerate: a new answer to the same question, kept as a sibling of the old one.
+const again = await agent.regenerate(conversation, reply.id, { user });
+
+// 4. Edit: replace the question and answer the new wording.
+const edited = await agent.edit(conversation, question.id, "Where is order #4472?", { user });
+
+// 5. Switch: show an earlier alternative of the question.
+const turn = (await agent.conversations.messages(conversation)).at(-2)!;
+console.log(`${turn.sibling_index + 1} of ${turn.sibling_count}`);
+const branch = await agent.conversations.switch(conversation, turn.sibling_ids[0]!, { user });
+for (const message of branch.messages) console.log(message.role, message.status, message.content);
+```
+
+`regenerateStream()` and `editStream()` return the same stoppable stream as `stream()`;
+the fork is sent when it is first read. `agent.conversations.regenerate()` and `.edit()`
+perform only the fork and return the question to run (`message`, `conversation_id`), for
+a caller that runs it itself; the same four calls are on `client.conversations`. A
+streamed answer's `result` frame may carry `citation_check`, and its `message` and
+`citations` are then the corrected ones.
+
+## Timeouts and cancellation
+
+Every call takes `timeoutMs` and `signal`. The two are composed, never traded off: a
+component that unmounts cancels its request, and the timeout still guards a server that
+never answers.
+
+```ts
+await client.documents.extract({ file, schema: "invoice" }, { timeoutMs: 90_000 });
+await agent.run("hi", { signal: request.signal });     // cancel-on-unmount, Next.js
+await client.raw.get("/v1/fleet/health", { timeoutMs: 2_000 });
+```
+
+On a stream, `timeoutMs` is an **idle** timeout — the gap between frames, not the length
+of the run, because an agent may legitimately stream for minutes.
+
+```ts
+for await (const frame of agent.stream("...", { timeoutMs: 30_000, signal })) { … }
+```
+
+A cancelled call raises `AbortError` and a timed-out one `TimeoutError`, so a user who
+navigated away is never logged as a latency problem.
+
+## Webhooks
+
+`constructEvent` checks the signature in constant time *and* rejects a delivery older
+than the tolerance — replay protection is not optional, so it is not a separate call. It
+is built on Web Crypto rather than `node:crypto`, so it runs unchanged on Vercel Edge,
+Cloudflare Workers, Deno and Bun.
+
+```ts
+import { constructEvent, SignatureVerificationError } from "@hiro-ai/sdk";
+
+export async function POST(request: Request) {
+  const payload = await request.text();
+  try {
+    const event = await constructEvent(
+      payload,
+      request.headers.get("x-hiro-signature") ?? "",
+      request.headers.get("x-hiro-timestamp") ?? "",
+      process.env.HIRO_WEBHOOK_SECRET!
+    );
+    return Response.json({ received: event });
+  } catch (error) {
+    if (error instanceof SignatureVerificationError) return new Response(null, { status: 400 });
+    throw error;
+  }
+}
+```
+
+Verify against the **raw** body. Parsing and re-serialising the JSON first changes the
+bytes that were signed, and every delivery then fails.
+
+## Errors
+
+Every non-2xx response raises a subclass of `HiroError` carrying the API's own `status`,
+`code` and `message` — the message is written to say what to do next, so it is preserved
+verbatim rather than replaced with a generic status text. Beside them travel `details`
+(which field a 422 rejected), `requestId` (`x-request-id`, the string support looks a
+call up by) and `retryAfterSeconds`.
+
+```ts
+import { HiroError, RateLimitError, ValidationError } from "@hiro-ai/sdk";
+
+try {
+  await agent.ask("hi");
+} catch (error) {
+  if (error instanceof RateLimitError) await retryLater(error.retryAfterSeconds);
+  else if (error instanceof ValidationError) console.error(error.details);
+  else if (error instanceof HiroError) console.error(error.toString());  // status, code, request id
+  else throw error;
+}
+```
+
+`toString()` is what to report: `NotFoundError [404 not_found request req_abc]: No such agent.`
+`requestId` is `undefined` against a deployment that sends no such header.
+
+| Class | Status |
+| --- | --- |
+| `AuthError` | 401, 403 |
+| `PaymentRequiredError` | 402 |
+| `NotFoundError` | 404 |
+| `ValidationError` | 422 |
+| `IsolationError` | 422, raised locally when an isolated agent is run with no end user |
+| `RateLimitError` | 429 |
+| `TimeoutError` | none — the SDK's own clock ran out |
+| `AbortError` | none — the caller's `signal` fired |
+| `HiroError` | anything else |
+
+## Environment
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `HIRO_API_KEY` | — | required |
+| `HIRO_API_BASE` | `https://api.hiro.ai` | API root |
+| `HIRO_PRODUCT` | `hiro-console` | product slug the key is issued for |
+
+A secret key (`hiro_sk_…`) is refused when the client is constructed in a browser —
+anyone can read it out of your bundle. Use a publishable key (`hiro_pk_…`) client-side
+and keep the secret one on your server.
+
+## Governance
+
+Workspace-wide groups for oversight. They need an API key with the matching permissions.
+
+```ts
+await client.receipts.list({ agentId, outcome: "denied" }); // what agents did
+await client.agent(agentId).runs.receipts(runId); // receipts for one run
+const csv = await client.receipts.export({ since: "2026-01-01" }); // CSV text
+
+await client.approvals.list({ status: "pending" }); // the approval inbox
+await client.approvals.decide(approvalId, "edit", { editedAction: { name: "send", args: {} } });
+
+await client.policy.create({ name: "Hold refunds", scope: "workspace", tool_pattern: "refund*", outcome: "require_approval" });
+await client.policy.dryRun({ against_no_rules: true, limit: 50 });
+
+await client.incidents.create("Bad refunds", "high");
+await client.incidents.setControls({ agents_paused: true, agents_paused_reason: "review" });
+await client.operations.toolSwitches.turnOff({ toolPattern: "slack_*", reason: "outage" });
+await client.operations.stopJobs();
+await client.agents.bulk("pause", { teamId }); // or { agentIds: [...] }
+```
+
+## Coverage
+
+Which API operations this SDK reaches, and which are deliberately raw-only:
+[`docs/sdk-preview/COVERAGE.md`](https://github.com/hiro-ai/hiro-ai/blob/main/docs/sdk-preview/COVERAGE.md). It is generated
+from a recording transport driven by the real client, so an operation counts as covered
+only if code actually reached it.
+
+## Requirements
+
+Node `^20.19.0 || >=22.12.0` — the releases where `require()` of an ES module is
+unflagged, so both `import` and `require` resolve this package. The library entry pulls
+in no Node builtins, so it also runs unchanged on Deno, Bun, browsers and edge runtimes;
+only the `hiro` CLI needs Node.
+
+## License
+
+Apache-2.0 — see the `LICENSE` file in this package.
