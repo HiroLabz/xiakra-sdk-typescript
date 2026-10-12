@@ -26,7 +26,7 @@ function setup() {
   return { client, sent };
 }
 
-describe("shared connections and keys", () => {
+describe("shared keys", () => {
   it("reaches the workspace, team and agent credential routes", async () => {
     const { client, sent } = setup();
     const keys = client.connectors.keys;
@@ -60,21 +60,6 @@ describe("shared connections and keys", () => {
       ["DELETE", `${team_}/openai`, undefined],
       ["POST", `${agent_}/openai/rotate`, { api_key: "k4" }],
       ["PUT", `${agent_}/openai/expiry`, { expires_at: null }],
-    ]);
-  });
-
-  it("creates, authorizes, updates and removes a shared connection", async () => {
-    const { client, sent } = setup();
-    const shared = client.connectors.shared;
-    await shared.create({ provider: "slack", scope: "workspace", access_token: "t" });
-    await shared.authorize("slack", "team", { teamId: TEAM });
-    await shared.update("c1", { name: "Support" });
-    await shared.delete("c1");
-    expect(sent()).toEqual([
-      ["POST", "/v1/connectors/shared", { provider: "slack", scope: "workspace", access_token: "t" }],
-      ["POST", `/v1/connectors/shared/slack/authorize?scope=team&team_id=${TEAM}`, undefined],
-      ["PATCH", "/v1/connectors/shared/c1", { name: "Support" }],
-      ["DELETE", "/v1/connectors/shared/c1", undefined],
     ]);
   });
 });

@@ -101,19 +101,8 @@ export function rotateBody(secret: RotateKeyOptions): JsonObject {
 }
 
 export function createConnections(call: Call, base: string) {
-  const connections = `${base}/connections`;
   const keys = `${base}/integration-keys`;
   return {
-    list: <T = JsonObject[]>() => call<T>(connections),
-    create: <T = JsonObject>(spec: JsonObject) => call<T>(connections, post(spec)),
-    update: <T = JsonObject>(connectionId: string, changes: JsonObject) =>
-      call<T>(`${connections}/${segment(connectionId)}`, patch(changes)),
-    authorize: <T = { authorize_url: string }>(provider: string) =>
-      call<T>(`${connections}/${segment(provider)}/authorize`, post()),
-    delete: (connectionId: string) => call<void>(`${connections}/${segment(connectionId)}`, remove()),
-
-    catalog: <T = JsonObject[]>() => call<T>(`${base}/connectors`),
-    integrations: <T = JsonObject[]>() => call<T>(`${base}/integrations`),
     keys: {
       list: <T = JsonObject[]>() => call<T>(keys),
       set: <T = JsonObject>(slug: string, credentials: JsonObject) =>
@@ -142,8 +131,6 @@ export function createTriggers(call: Call, base: string) {
     create: <T = JsonObject>(spec: JsonObject) => call<T>(triggers, post(spec)),
     update: <T = JsonObject>(triggerId: string, changes: JsonObject) =>
       call<T>(`${triggers}/${segment(triggerId)}`, patch(changes)),
-    subscribe: <T = JsonObject>(triggerId: string, subscription: JsonObject) =>
-      call<T>(`${triggers}/${segment(triggerId)}/subscribe`, post(subscription)),
     test: <T = JsonObject>(triggerId: string, payload: JsonObject = {}) =>
       call<T>(`${triggers}/${segment(triggerId)}/test`, post({ payload })),
     logs: <T = JsonObject[]>(triggerId: string) =>

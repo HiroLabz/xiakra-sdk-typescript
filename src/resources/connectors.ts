@@ -1,19 +1,17 @@
 /**
  * `client.connectors`: team and workspace credentials, shared by many agents.
  *
- * An agent's own connections and keys live on the agent handle (`agent.connections`).
+ * An agent's own keys live on the agent handle (`agent.connections.keys`).
  * Writes here need the `manage_agents` permission. Rotation keeps the credential's id,
  * and no call ever returns a secret.
  */
 
 import type { JsonObject } from "../types";
-import { patch, post, put, query, remove, segment, type Call } from "./base";
+import { post, put, remove, segment, type Call } from "./base";
 import { rotateBody, type RotateKeyOptions } from "./activity";
 
 export const CONNECTORS_PATH = "/v1/connectors";
 
-export type SharedScope = "team" | "workspace";
-export type AuthorizeSharedOptions = { teamId?: string; connectionId?: string };
 export type SetKeyOptions = {
   apiKey: string;
   apiSecret?: string;
@@ -48,31 +46,8 @@ function createTeamKeys(call: Call, teamId: string) {
 }
 
 export function createConnectors(call: Call) {
-  const shared = `${CONNECTORS_PATH}/shared`;
   const keys = `${CONNECTORS_PATH}/keys`;
   return {
-    shared: {
-      /** Connect an app for a team or the whole workspace with a supplied token. */
-      create: <T = JsonObject>(spec: JsonObject) => call<T>(shared, post(spec)),
-      /** Rename, re-key or set the expiry of a shared connection. */
-      update: <T = JsonObject>(connectionId: string, changes: JsonObject) =>
-        call<T>(`${shared}/${segment(connectionId)}`, patch(changes)),
-      /** Start the OAuth handshake for a shared connection, or reconnect one. */
-      authorize: <T = { authorize_url: string; connection_id: string }>(
-        provider: string,
-        scope: SharedScope,
-        options: AuthorizeSharedOptions = {}
-      ) =>
-        call<T>(
-          `${shared}/${segment(provider)}/authorize${query({
-            scope,
-            team_id: options.teamId,
-            connection_id: options.connectionId,
-          })}`,
-          post()
-        ),
-      delete: (connectionId: string) => call<void>(`${shared}/${segment(connectionId)}`, remove()),
-    },
     keys: {
       /** Every stored credential at any scope, with its expiry and never its secret. */
       all: <T = JsonObject[]>() => call<T>(`${keys}/all`),
