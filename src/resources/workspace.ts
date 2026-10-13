@@ -26,7 +26,7 @@ import {
   TOOLS_PATH,
 } from "../constants";
 import { requestOptions, type RequestOptions } from "../http";
-import type { JsonObject, ModuleInfo, ToolInfo } from "../types";
+import type { JsonObject, ModuleInfo, NiruSyncResult, ToolInfo } from "../types";
 import { extractForm, uploadForm, type DocumentUpload, type ExtractRequest } from "../upload";
 import { createConversationBranches } from "./branches";
 import {
@@ -96,6 +96,12 @@ export function createSkills(call: Call) {
     /** Publish the revision represented by a successful test attestation. */
     publish: <T = JsonObject>(id: string, testAttestation: string) =>
       call<T>(`${one(id)}/publish`, post({ test_attestation: testAttestation })),
+    /**
+     * Bring the published skills in line with Niru, the personal assistant: sends the ones it
+     * lacks, removes the ones it should no longer have. A workspace admin maintenance action;
+     * it takes no body. Answers `{ synced, removed, refused: [{ id, name, reason }], pending }`.
+     */
+    niruSync: <T = NiruSyncResult>() => call<T>(`${SKILLS_PATH}/niru-sync`, post()),
   };
 }
 

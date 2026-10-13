@@ -224,6 +224,23 @@ export type BranchResult = { conversation_id: string; messages: ConversationMess
 /** `schemas/stream_stop.StreamStopOut` — the stop was accepted for this run. */
 export type StopResult = { run_id: string; stopping: boolean };
 
+/** One skill Niru refused in `skills.niruSync()`, with Niru's own reason. */
+export type NiruSyncRefusal = { id: string; name: string; reason: string };
+
+/**
+ * `POST /v1/skills/niru-sync` — what one sync with Niru did.
+ *
+ * `synced` counts published skills now in line with Niru, `removed` the Niru copies deleted
+ * in this run, `pending` the changes not made because Niru was unreachable. A skill response
+ * carries `niru: { state, reason, name }` with its own sync state.
+ */
+export type NiruSyncResult = {
+  synced: number;
+  removed: number;
+  refused: NiruSyncRefusal[];
+  pending: number;
+};
+
 /**
  * `schemas/module.ModuleOut` — one entry of the MODULE catalog.
  *

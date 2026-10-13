@@ -131,6 +131,8 @@ export type {
   MessageRole,
   MessageStatus,
   ModuleInfo,
+  NiruSyncRefusal,
+  NiruSyncResult,
   Principal,
   PrincipalKind,
   ResumeRequestBody,

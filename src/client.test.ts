@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentIdentity, IsolatedRunOptions } from "./agent";
 import { createClient, resolveConfig } from "./client";
 import { AgentIdError, IsolationError, ValidationError } from "./errors";
-import type { JsonObject } from "./types";
+import type { JsonObject, NiruSyncResult } from "./types";
 
 const AGENT_ID = "3f1a6c22-0000-4000-8000-000000000001";
 
@@ -274,6 +274,27 @@ describe("skill lifecycle", () => {
     expect(JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string)).toEqual({
       test_attestation: "proof-1",
     });
+  });
+});
+
+describe("niru sync", () => {
+  it("posts to /v1/skills/niru-sync with no body and returns the typed result", async () => {
+    const result = { synced: 3, removed: 1, refused: [{ id: "s1", name: "bad", reason: "Fails the scan." }], pending: 0 };
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(result), { status: 200 })));
+    const client = createClient({
+      apiKey: "k",
+      baseUrl: "https://api.test",
+      fetch: fetchMock as unknown as typeof globalThis.fetch,
+    });
+    const synced: NiruSyncResult = await client.skills.niruSync();
+
+    expect(synced).toEqual(result);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://api.test/v1/skills/niru-sync");
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.method).toBe("POST");
+    expect(init.body).toBeUndefined();
   });
 });
 
