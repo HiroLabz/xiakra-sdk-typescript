@@ -124,6 +124,7 @@ export const NO_CONTENT_STATUS = 204;
 export const INVOKE_PATH = "/v1/agent/invoke";
 export const STREAM_PATH = "/v1/agent/stream";
 export const RESUME_PATH = "/v1/agent/resume";
+export const STEER_PATH = "/v1/agent/steer";
 export const WAND_PATH = "/v1/wand/generate";
 export const AGENTS_PATH = "/v1/agents";
 export const MANIFEST_PATH = "/v1/sdk/manifest";

@@ -142,6 +142,7 @@ export type {
   RuntimeManifest,
   RuntimeToolEntry,
   ShapingStatus,
+  SteerResult,
   StopResult,
   ToolInfo,
   ToolSource,

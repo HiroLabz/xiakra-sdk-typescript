@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAgent, createIsolatedAgent, type AgentIdentity } from "./agent";
 import { createClient } from "./client";
-import { IsolationError, NotFoundError, StreamNotStartedError } from "./errors";
+import { HiroError, IsolationError, NotFoundError, StreamNotStartedError } from "./errors";
 import type { ClientConfig } from "./http";
 
 const AGENT_ID = "3f1a6c22-0000-4000-8000-000000000001";
@@ -257,5 +257,51 @@ describe("stopping a stream", () => {
       seen.push(frame.event);
     }
     expect(seen).toEqual(["status", "token", "result", "done"]);
+  });
+});
+
+describe("steering a running reply", () => {
+  const steerPath = "/v1/agent/steer";
+
+  it("posts the message for the conversation with the user as a principal", async () => {
+    const fetchMock = router({ [steerPath]: { status: 202, json: { queued: true } } });
+    const agent = createAgent(identity, configWith(fetchMock));
+    expect(await agent.steer(CONVERSATION, "also check order 4472", { user: "u_123" })).toEqual({
+      queued: true,
+    });
+    expect(paths(fetchMock)).toEqual([steerPath]);
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).method).toBe("POST");
+    expect(bodyAt(fetchMock, 0)).toEqual({
+      conversation_id: CONVERSATION,
+      message: "also check order 4472",
+      principal: { kind: "user", id: "u_123" },
+    });
+  });
+
+  it("sends no principal when no end user is named", async () => {
+    const fetchMock = router({ [steerPath]: { json: { queued: true } } });
+    await createAgent(identity, configWith(fetchMock)).steer(CONVERSATION, "and the refund?");
+    expect(bodyAt(fetchMock, 0)).toEqual({ conversation_id: CONVERSATION, message: "and the refund?" });
+  });
+
+  it("surfaces no_run so the caller can send it as a normal message", async () => {
+    const fetchMock = router({
+      [steerPath]: { status: 409, json: { error: { code: "no_run", message: "Nothing is running." } } },
+    });
+    const error = await createAgent(identity, configWith(fetchMock))
+      .steer(CONVERSATION, "hi")
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HiroError);
+    expect((error as HiroError).status).toBe(409);
+    expect((error as HiroError).code).toBe("no_run");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an isolated steer without an end user before any request", async () => {
+    const fetchMock = router({});
+    const agent = createIsolatedAgent(identity, configWith(fetchMock));
+    const blank = {} as Parameters<typeof agent.steer>[2];
+    await expect(agent.steer(CONVERSATION, "hi", blank)).rejects.toThrow(IsolationError);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

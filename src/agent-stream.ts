@@ -8,12 +8,12 @@
  * carries `status: "stopped"` and the partial answer, then `done`.
  */
 
-import { STREAM_PATH } from "./constants";
+import { STEER_PATH, STREAM_PATH } from "./constants";
 import { StreamNotStartedError } from "./errors";
 import { hiroFetch, type ClientConfig } from "./http";
 import { post, segment } from "./resources/base";
 import type { StreamEvent } from "./stream";
-import type { JsonObject, RunResult, StopResult } from "./types";
+import type { JsonObject, Principal, RunResult, SteerResult, StopResult } from "./types";
 
 const NOT_STARTED_MESSAGE =
   "This stream has no run id yet. Read at least its first event (the status frame) " +
@@ -40,6 +40,17 @@ export type AgentStream<Output = JsonObject> = AsyncGenerator<StreamEvent<Output
 /** `POST /v1/agent/stream/{runId}/stop` — 202 while running, 404 once it is not. */
 export function stopStream(runId: string, config: ClientConfig): Promise<StopResult> {
   return hiroFetch<StopResult>(`${STREAM_PATH}/${segment(runId)}/stop`, post(), config);
+}
+
+/** `POST /v1/agent/steer`: add a message to the conversation's running reply without stopping it. */
+export function steerRun(
+  conversationId: string,
+  message: string,
+  principal: Principal | undefined,
+  config: ClientConfig
+): Promise<SteerResult> {
+  const body = { conversation_id: conversationId, message, ...(principal ? { principal } : {}) };
+  return hiroFetch<SteerResult>(STEER_PATH, post(body), config);
 }
 
 /** Wrap a frame source so it remembers its run id and result, and can be stopped. */

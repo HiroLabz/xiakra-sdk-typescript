@@ -5,6 +5,7 @@
     "/v1/agent-specs/validate",
     "/v1/agent/invoke",
     "/v1/agent/resume",
+    "/v1/agent/steer",
     "/v1/agent/stream",
     "/v1/agent/stream/*/stop",
     "/v1/agents",

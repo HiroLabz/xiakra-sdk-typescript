@@ -9,12 +9,12 @@
  */
 
 import type { AgentIdentity, IsolatedRunOptions, RunOptions } from "./agent";
-import { agentStream, stopStream, type AgentStream } from "./agent-stream";
-import { assertEndUser } from "./end-user";
+import { agentStream, steerRun, stopStream, type AgentStream } from "./agent-stream";
+import { assertEndUser, principalFor, type EndUserOptions } from "./end-user";
 import type { ClientConfig } from "./http";
 import type { ConversationBranches } from "./resources/branches";
 import type { StreamEvent } from "./stream";
-import type { ForkResult, JsonObject, RunResult, StopResult } from "./types";
+import type { ForkResult, JsonObject, RunResult, SteerResult, StopResult } from "./types";
 
 /** What the controls drive: the handle's own run, stream and conversations. */
 type ChatHost<Output> = {
@@ -108,6 +108,17 @@ export function createChatControls<Output = JsonObject>(
      * same without tracking the id.
      */
     stopStream: (runId: string): Promise<StopResult> => stopStream(runId, config),
+
+    /**
+     * Add a message to the conversation's running reply without stopping it; the reply
+     * answers it before it ends. Rejects with 409 `no_run` when no reply can take it (send
+     * it as a normal message instead), 409 `approval_pending` while a card waits, and 429
+     * past five waiting messages.
+     */
+    async steer(conversationId: string, message: string, options: EndUserOptions = {}): Promise<SteerResult> {
+      assertEndUser(identity, options);
+      return steerRun(conversationId, message, principalFor(options), config);
+    },
   };
 }
 
@@ -116,8 +127,9 @@ export type ChatControls<Output = JsonObject> = ReturnType<typeof createChatCont
 /** The same controls with the end user required, for an isolated agent's handle. */
 export type IsolatedChatControls<Output = JsonObject> = Omit<
   ChatControls<Output>,
-  "regenerate" | "edit" | "regenerateStream" | "editStream"
+  "regenerate" | "edit" | "regenerateStream" | "editStream" | "steer"
 > & {
+  steer(conversationId: string, message: string, options: EndUserOptions & { user: string }): Promise<SteerResult>;
   regenerate(
     conversationId: string,
     messageId: string,

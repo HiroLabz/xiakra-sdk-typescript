@@ -224,6 +224,13 @@ export type BranchResult = { conversation_id: string; messages: ConversationMess
 /** `schemas/stream_stop.StreamStopOut` — the stop was accepted for this run. */
 export type StopResult = { run_id: string; stopping: boolean };
 
+/**
+ * `POST /v1/agent/steer` accepted the message: the running reply answers it before it
+ * ends. A reply that cannot take it is refused with 409 `no_run` (send it as a normal
+ * message) or `approval_pending` (answer the card first), and 429 past five waiting.
+ */
+export type SteerResult = { queued: boolean };
+
 /** One skill Niru refused in `skills.niruSync()`, with Niru's own reason. */
 export type NiruSyncRefusal = { id: string; name: string; reason: string };
 
