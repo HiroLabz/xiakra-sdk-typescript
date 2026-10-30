@@ -10,7 +10,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAgent, type AgentIdentity } from "./agent";
 import { createClient } from "./client";
-import { AGENT_SELECTOR_HEADER } from "./constants";
+import { AGENT_SELECTOR_HEADER, IDEMPOTENCY_HEADER } from "./constants";
 import type { ClientConfig } from "./http";
 
 const AGENT_ID = "3f1a6c22-0000-4000-8000-000000000001";
@@ -110,6 +110,25 @@ describe("the conversation a turn joins", () => {
     const fetchMock = jsonFetch();
     await createAgent(identity, configWith(fetchMock)).run("hi", { store: false });
     expect(bodyOf(fetchMock).store).toBe(false);
+  });
+
+  it("sends no automatic Idempotency-Key when a run must not be kept", async () => {
+    const fetchMock = jsonFetch();
+    await createAgent(identity, configWith(fetchMock)).run("hi", { store: false });
+    expect(headersOf(fetchMock)).not.toHaveProperty(IDEMPOTENCY_HEADER);
+  });
+
+  it("still gives an ordinary turn an automatic Idempotency-Key", async () => {
+    const fetchMock = jsonFetch();
+    await createAgent(identity, configWith(fetchMock)).run("hi");
+    expect(headersOf(fetchMock)[IDEMPOTENCY_HEADER]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("still sends a key the caller passes with store: false, for the API to refuse", async () => {
+    const fetchMock = jsonFetch();
+    const options = { store: false, idempotencyKey: "mine" };
+    await createAgent(identity, configWith(fetchMock)).run("hi", options);
+    expect(headersOf(fetchMock)[IDEMPOTENCY_HEADER]).toBe("mine");
   });
 
   it("leaves store to the API default on an ordinary turn", async () => {

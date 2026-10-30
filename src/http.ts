@@ -31,6 +31,7 @@ import {
   RETRY_AFTER_HEADER,
   RETRY_BASE_DELAY_MS,
   RETRYABLE_STATUSES,
+  STORE_FIELD,
   TRANSPORT_ERROR_CODE,
   TRANSPORT_ERROR_STATUS,
   USER_AGENT_HEADER,
@@ -190,13 +191,6 @@ export function isReplayable(
 }
 
 /**
- * The headers one logical call sends, including its idempotency key.
- *
- * Generated once here rather than inside the retry loop: a fresh key per attempt
- * would make every retry a new logical request, which is exactly what the header
- * exists to prevent.
- */
-/**
  * Whether this body carries its own content type.
  *
  * `FormData` is serialized by `fetch` with a generated boundary, and the boundary
@@ -207,6 +201,30 @@ function bodySetsContentType(body: BodyInit | null | undefined): boolean {
   return typeof FormData !== "undefined" && body instanceof FormData;
 }
 
+/** Whether the body asks the API to store nothing, so a replay key would be refused. */
+function keepsNothing(body: BodyInit | null | undefined): boolean {
+  if (typeof body !== "string") return false;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      (parsed as Record<string, unknown>)[STORE_FIELD] === false
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The headers one logical call sends, including its idempotency key.
+ *
+ * Generated once here rather than inside the retry loop: a fresh key per attempt
+ * would make every retry a new logical request, which is exactly what the header
+ * exists to prevent. A `store: false` run gets no automatic key, because the API
+ * refuses one there; it is then not replayed, which loses nothing since the run kept
+ * nothing. A key the caller passes is still sent, so that mistake fails loudly.
+ */
 function callHeaders(
   init: RequestInit,
   config: ClientConfig,
@@ -219,7 +237,8 @@ function callHeaders(
     init.headers as Record<string, string> | undefined
   );
   if (bodySetsContentType(init.body)) delete headers[CONTENT_TYPE_HEADER];
-  const stampable = !REPLAYABLE_METHODS.has(method) && honoursIdempotency(path);
+  const stampable =
+    !REPLAYABLE_METHODS.has(method) && honoursIdempotency(path) && !keepsNothing(init.body);
   if (stampable && (headers[IDEMPOTENCY_HEADER] ?? "") === "") {
     headers[IDEMPOTENCY_HEADER] = globalThis.crypto.randomUUID();
   }

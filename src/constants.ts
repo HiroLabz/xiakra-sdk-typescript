@@ -229,6 +229,14 @@ export const DENY_DECISION = "deny";
  */
 export const IDEMPOTENT_PATHS: ReadonlySet<string> = new Set([INVOKE_PATH, EXTRACT_PATH]);
 
+/**
+ * The run body field that, set to `false`, asks the API to keep nothing.
+ *
+ * The API refuses an `Idempotency-Key` beside it (422): its replay store would keep the
+ * reply, which is the one thing such a run asked not to keep.
+ */
+export const STORE_FIELD = "store";
+
 export const SSE_EVENT_DELIMITER = "\n\n";
 export const SSE_LINE_DELIMITER = "\n";
 export const SSE_CARRIAGE_RETURN = "\r";

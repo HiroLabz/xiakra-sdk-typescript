@@ -109,7 +109,9 @@ type RunFields = {
    * No conversation or messages, no reply snippet on the run and spans without inputs or
    * outputs; the run row keeps status, timings, tokens and cost. It runs in a conversation
    * of its own, so it cannot be combined with `conversation`, `session`, `newConversation`
-   * or `idempotencyKey`, and `stream()` refuses it (422).
+   * or `idempotencyKey`, and `stream()` refuses it (422). The SDK sends no automatic
+   * idempotency key with it either, so a turn that fails in transit is not retried:
+   * nothing was kept, so call `run` again yourself if you want another try.
    */
   store?: boolean;
   module?: string;
