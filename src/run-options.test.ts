@@ -106,6 +106,18 @@ describe("the conversation a turn joins", () => {
     expect(bodyOf(fetchMock)).not.toHaveProperty("new_conversation");
   });
 
+  it("says on the body when a run must not be kept", async () => {
+    const fetchMock = jsonFetch();
+    await createAgent(identity, configWith(fetchMock)).run("hi", { store: false });
+    expect(bodyOf(fetchMock).store).toBe(false);
+  });
+
+  it("leaves store to the API default on an ordinary turn", async () => {
+    const fetchMock = jsonFetch();
+    await createAgent(identity, configWith(fetchMock)).run("hi");
+    expect(bodyOf(fetchMock)).not.toHaveProperty("store");
+  });
+
   it("sends the session under the field conversation resolution reads", async () => {
     const fetchMock = jsonFetch();
     await createAgent(identity, configWith(fetchMock)).run("hi", { session: "sess_1" });

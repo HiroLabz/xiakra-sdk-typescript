@@ -47,6 +47,7 @@ export type InvokeRequestBody = {
   conversation_id?: string;
   session_id?: string;
   new_conversation?: boolean;
+  store?: boolean;
   resume_payload?: JsonObject;
   capabilities?: string[];
   model?: string;

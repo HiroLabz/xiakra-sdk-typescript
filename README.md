@@ -330,7 +330,7 @@ try {
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `HIRO_API_KEY` | — | required |
-| `HIRO_API_BASE` | `https://api.hiro.ai` | API root |
+| `HIRO_API_BASE` | `https://api.xiakra.com` | API root |
 | `HIRO_PRODUCT` | `hiro-console` | product slug the key is issued for |
 
 A secret key (`hiro_sk_…`) is refused when the client is constructed in a browser —

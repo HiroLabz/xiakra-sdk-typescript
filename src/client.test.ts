@@ -48,7 +48,7 @@ describe("resolveConfig", () => {
   it("falls back to its defaults where there is no environment to read", () => {
     vi.stubGlobal("process", undefined);
     const config = resolveConfig({ apiKey: "hiro_pk_live_abc" });
-    expect(config.baseUrl).toBe("https://api.hiro.ai");
+    expect(config.baseUrl).toBe("https://api.xiakra.com");
     expect(config.product).toBe("hiro-console");
   });
 });

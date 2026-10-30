@@ -103,6 +103,15 @@ type RunFields = {
    */
   session?: string;
   channel?: Channel;
+  /**
+   * `false` runs the turn without keeping its content (`POST /v1/agent/invoke` only).
+   *
+   * No conversation or messages, no reply snippet on the run and spans without inputs or
+   * outputs; the run row keeps status, timings, tokens and cost. It runs in a conversation
+   * of its own, so it cannot be combined with `conversation`, `session`, `newConversation`
+   * or `idempotencyKey`, and `stream()` refuses it (422).
+   */
+  store?: boolean;
   module?: string;
   /** A saved schema's name (default: `default_output_schema`) or a JSON Schema object. */
   schema?: SchemaOption;
@@ -170,6 +179,7 @@ export function createAgent<Output = JsonObject>(
       conversation_id: options.conversation,
       session_id: options.session,
       new_conversation: options.newConversation,
+      store: options.store,
       model: options.model,
       temperature: options.temperature,
       system_prompt: options.systemPrompt,
