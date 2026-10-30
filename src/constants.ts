@@ -6,7 +6,6 @@
  * and the runtime cannot drift apart.
  */
 
-export const API_BASE_URL = "https://api.xiakra.com";
 export const API_KEY_ENV = "HIRO_API_KEY";
 export const API_BASE_ENV = "HIRO_API_BASE";
 export const PRODUCT_ENV = "HIRO_PRODUCT";

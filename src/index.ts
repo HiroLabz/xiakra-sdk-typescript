@@ -48,6 +48,12 @@ export {
 } from "./upload";
 export { createClient, resolveConfig, type ClientOptions, type HiroClient } from "./client";
 export {
+  configuredBaseUrl,
+  MISSING_BASE_MESSAGE,
+  MissingBaseUrlError,
+  requireBaseUrl,
+} from "./base-url";
+export {
   AbortError,
   AgentIdError,
   AuthError,

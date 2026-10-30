@@ -14,19 +14,20 @@ import {
 import {
   AGENTS_PATH,
   API_BASE_ENV,
-  API_BASE_URL,
   API_KEY_ENV,
   DEFAULT_PRODUCT,
+  HTTP_PATCH,
   HTTP_POST,
   PRODUCT_ENV,
   SECRET_KEY_PREFIXES,
   UUID_PATTERN,
 } from "./constants";
+import { requireBaseUrl } from "./base-url";
 import { AgentIdError } from "./errors";
 import { hiroFetch, type ClientConfig, type HiroRequestInit } from "./http";
 import { createRaw } from "./raw";
 import { readEnv } from "./runtime";
-import type { Call } from "./resources/base";
+import { segment, type Call } from "./resources/base";
 import {
   createAlerts,
   createCatalog,
@@ -74,7 +75,7 @@ export function resolveConfig(overrides: ClientOptions = {}): ClientConfig {
   return {
     ...overrides,
     apiKey,
-    baseUrl: overrides.baseUrl ?? readEnv(API_BASE_ENV) ?? API_BASE_URL,
+    baseUrl: requireBaseUrl(overrides.baseUrl, readEnv(API_BASE_ENV)),
     product: overrides.product ?? readEnv(PRODUCT_ENV) ?? DEFAULT_PRODUCT,
   };
 }
@@ -135,6 +136,13 @@ export function createClient(overrides: ClientOptions = {}) {
       list: <T = JsonObject[]>() => hiroFetch<T>(AGENTS_PATH, {}, config),
       create: <T = { id: string }>(spec: JsonObject) =>
         hiroFetch<T>(AGENTS_PATH, { method: HTTP_POST, body: JSON.stringify(spec) }, config),
+      /** Change one agent, such as `{ status: "active" }` after its first publish. */
+      update: <T = JsonObject>(agentId: string, changes: JsonObject) =>
+        hiroFetch<T>(
+          `${AGENTS_PATH}/${segment(agentId)}`,
+          { method: HTTP_PATCH, body: JSON.stringify(changes) },
+          config
+        ),
       /** `pause`, `resume` or `archive` many agents, by `agentIds` or a whole team. */
       bulk: <T = JsonObject>(
         action: "pause" | "resume" | "archive",

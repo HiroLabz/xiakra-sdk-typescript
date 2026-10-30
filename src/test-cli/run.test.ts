@@ -151,6 +151,14 @@ describe("hiro test command lines", () => {
     expect(await runTestCli(["test", "run", "a.agenttest.yaml", "--agent", AGENT], io)).toBe(EXIT_USAGE);
     expect(io.output).toContain("HIRO_API_KEY");
   });
+
+  it("refuses a key without a host and sends nothing", async () => {
+    const io = new FakeIo({}, { HIRO_API_KEY: "hiro_sk_secret" });
+    expect(await runTestCli(["test", "run", "a.agenttest.yaml", "--agent", AGENT], io)).toBe(EXIT_USAGE);
+    expect(io.output).toContain("HIRO_API_BASE");
+    expect(io.output).not.toContain("hiro_sk_secret");
+    expect(io.calls).toEqual([]);
+  });
 });
 
 describe("hiro test validate", () => {

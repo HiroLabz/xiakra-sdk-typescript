@@ -1,10 +1,15 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentIdentity, IsolatedRunOptions } from "./agent";
+import { MissingBaseUrlError } from "./base-url";
 import { createClient, resolveConfig } from "./client";
 import { AgentIdError, IsolationError, ValidationError } from "./errors";
 import type { JsonObject, NiruSyncResult } from "./types";
 
 const AGENT_ID = "3f1a6c22-0000-4000-8000-000000000001";
+
+beforeEach(() => {
+  vi.stubEnv("HIRO_API_BASE", "https://api.test");
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -42,14 +47,39 @@ describe("resolveConfig", () => {
    */
   it("constructs where `process` does not exist", () => {
     vi.stubGlobal("process", undefined);
-    expect(() => createClient({ apiKey: "hiro_pk_live_abc" })).not.toThrow();
+    expect(() =>
+      createClient({ apiKey: "hiro_pk_live_abc", baseUrl: "https://api.test" })
+    ).not.toThrow();
   });
 
-  it("falls back to its defaults where there is no environment to read", () => {
+  it("falls back to its product default where there is no environment to read", () => {
     vi.stubGlobal("process", undefined);
-    const config = resolveConfig({ apiKey: "hiro_pk_live_abc" });
-    expect(config.baseUrl).toBe("https://api.xiakra.com");
+    const config = resolveConfig({ apiKey: "hiro_pk_live_abc", baseUrl: "https://api.test" });
     expect(config.product).toBe("hiro-console");
+  });
+
+  it.each([undefined, "", "   "])(
+    "refuses an unset host (%j) before any request is made",
+    (unset) => {
+      vi.stubEnv("HIRO_API_BASE", unset ?? "");
+      const fetchMock = vi.fn();
+      expect(() => createClient({ apiKey: "hiro_sk_secret", fetch: fetchMock })).toThrow(
+        MissingBaseUrlError
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe("workspace agents", () => {
+  it("updates one agent, such as activating it after its first publish", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    const client = createClient({ apiKey: "hiro_sk_test", baseUrl: "https://api.test", fetch: fetchMock });
+    await client.agents.update("3f1a6c22-0000-4000-8000-000000000001", { status: "active" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("https://api.test/v1/agents/3f1a6c22-0000-4000-8000-000000000001");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body as string)).toEqual({ status: "active" });
   });
 });
 

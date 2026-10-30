@@ -16,7 +16,8 @@
  */
 
 import { createClient } from "../client";
-import { API_BASE_ENV, API_BASE_URL, API_KEY_ENV, DEFAULT_PRODUCT, PRODUCT_ENV } from "../constants";
+import { MISSING_BASE_MESSAGE, configuredBaseUrl } from "../base-url";
+import { API_BASE_ENV, API_KEY_ENV, DEFAULT_PRODUCT, PRODUCT_ENV } from "../constants";
 import { HiroError } from "../errors";
 import type { RawClient } from "../raw";
 import type { JsonObject } from "../types";
@@ -215,7 +216,11 @@ export async function runTestCli(argv: string[], io: TestIo): Promise<number> {
     io.log(MISSING_KEY);
     return EXIT_USAGE;
   }
-  const baseUrl = environ[API_BASE_ENV] || API_BASE_URL;
+  const baseUrl = configuredBaseUrl(environ[API_BASE_ENV]);
+  if (baseUrl === undefined) {
+    io.log(MISSING_BASE_MESSAGE);
+    return EXIT_USAGE;
+  }
   const client = createClient({
     apiKey,
     baseUrl,

@@ -330,7 +330,7 @@ try {
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `HIRO_API_KEY` | — | required |
-| `HIRO_API_BASE` | `https://api.xiakra.com` | API root |
+| `HIRO_API_BASE` | none: required | API root. There is no default host; `createClient` and `hiro test` refuse to start without one, so a key is never sent to a host you did not name. |
 | `HIRO_PRODUCT` | `hiro-console` | product slug the key is issued for |
 
 A secret key (`hiro_sk_…`) is refused when the client is constructed in a browser —
