@@ -19,6 +19,7 @@ import {
   createRuns,
   createTriggers,
 } from "./resources/activity";
+import { createAgentTests } from "./resources/agent-tests";
 import { segment, type Call } from "./resources/base";
 import {
   createDraft,
@@ -61,6 +62,11 @@ export {
   type UsageOptions,
 } from "./resources/base";
 export type { PromptVariables, Version } from "./resources/control";
+export type {
+  AgentTestRunAllOptions,
+  AgentTestRunOptions,
+  AgentTests,
+} from "./resources/agent-tests";
 
 export function agentBasePath(agentId: string): string {
   return `${AGENTS_PATH}/${segment(agentId)}`;
@@ -105,6 +111,7 @@ export function createResources(agentId: string, config: ClientConfig) {
     scenarios: createScenarios(call, base),
     plans: createPlans(call, base),
     workflow: createWorkflow(call, base),
+    agentTests: createAgentTests(call, base),
   };
 }
 

@@ -87,6 +87,31 @@ hiro test validate tests/ --agent <agent-id>
 - `--junit FILE` and `--ctrf FILE` write reports for CI. Exit code 0 when every test passed
   (flaky counts as passing), 1 when one failed, 2 for a usage or file problem.
 
+The same routes are typed on the agent handle as `agentTests`, for running tests from your own
+code:
+
+```ts
+const tests = client.agent(agentId).agentTests;
+const checked = await tests.validate(source); // { valid, errors, spec }
+const test = await tests.create(source); // or tests.update(test.id, source)
+
+let run = await tests.run(test.id, { trials: 1 }); // hosted: Hiro drives the agent
+while (run.status === "queued" || run.status === "running") {
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  run = await tests.getRun(run.id);
+}
+
+let step = await tests.startExternalRun(test.id); // your agent, outside Hiro
+while (step.next) {
+  const { trial, attempt, turn, messages } = step.next;
+  const reply = await myAgent(messages);
+  step = await tests.answerTurn(step.run.id, { trial, attempt, turn, reply, tool_calls: null });
+}
+```
+
+`runAll({ tag })`, `runs(testId)`, `draft({ from: "describe", text })`, `publishCheck()`,
+`tools()`, `reviewer()` and `overrule(runId, { trial, check, right })` cover the rest.
+
 ## Agent spec: export, import, validate
 
 Every agent can be written out as one versioned document, `apiVersion: hiro.ai/v1`, in YAML
@@ -362,7 +387,7 @@ await client.agents.bulk("pause", { teamId }); // or { agentIds: [...] }
 ## Coverage
 
 Which API operations this SDK reaches, and which are deliberately raw-only:
-[`docs/sdk-preview/COVERAGE.md`](https://github.com/hiro-ai/hiro-ai/blob/main/docs/sdk-preview/COVERAGE.md). It is generated
+[`docs/sdk-preview/COVERAGE.md`](https://github.com/HiroLabz/hiro-ai-api/blob/staging/docs/sdk-preview/COVERAGE.md). It is generated
 from a recording transport driven by the real client, so an operation counts as covered
 only if code actually reached it.
 
