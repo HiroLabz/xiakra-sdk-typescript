@@ -151,7 +151,8 @@ async function streamBody(
   path: string,
   body: unknown,
   config: ClientConfig,
-  clock: Deadline
+  clock: Deadline,
+  extra: Record<string, string>
 ): Promise<NonNullable<Response["body"]>> {
   const doFetch = config.fetch ?? globalThis.fetch;
   const response = await sendRequest(
@@ -159,9 +160,12 @@ async function streamBody(
     requestUrl(config, path),
     {
       method: HTTP_POST,
-      headers: mergeHeaders(versionHeaders(), authHeaders(config, SSE_CONTENT_TYPE), {
-        [ACCEPT_HEADER]: SSE_CONTENT_TYPE,
-      }),
+      headers: mergeHeaders(
+        versionHeaders(),
+        authHeaders(config, SSE_CONTENT_TYPE),
+        { [ACCEPT_HEADER]: SSE_CONTENT_TYPE },
+        extra
+      ),
       body: JSON.stringify(body),
     },
     clock
@@ -212,18 +216,21 @@ async function* readFrames<Output>(
  * The timeout measures the gap between frames rather than the whole run: an agent may
  * legitimately stream for minutes, so elapsed time says nothing about whether the
  * connection is still alive, while a silent gap does. The server's `: ping` comments
- * count as liveness. `options.signal` cancels the stream outright.
+ * count as liveness. `options.signal` cancels the stream outright. `headers` are sent
+ * as given (the caller's `Idempotency-Key`); a stream is one attempt and is never
+ * retried or stamped with a key of its own.
  */
 export async function* streamEvents<Output = JsonObject>(
   path: string,
   body: unknown,
   config: ClientConfig,
-  options: RequestOptions = {}
+  options: RequestOptions = {},
+  headers: Record<string, string> = {}
 ): AsyncGenerator<StreamEvent<Output>> {
   const idle = options.timeoutMs ?? config.streamIdleTimeoutMs ?? STREAM_IDLE_TIMEOUT_MS;
   const clock = deadline(idle, options.signal);
   try {
-    yield* readFrames<Output>(await streamBody(path, body, config, clock), clock);
+    yield* readFrames<Output>(await streamBody(path, body, config, clock, headers), clock);
   } finally {
     clock.release();
   }

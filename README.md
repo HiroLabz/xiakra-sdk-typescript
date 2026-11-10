@@ -191,17 +191,57 @@ await client.raw.get("/v1/agents?limit=100");
 await client.raw.post("/v1/agents", { name: "Refund Bot" });
 ```
 
+## Retries and idempotency keys
+
+Transient failures (429, 500, 502, 503, 504 and connection resets) are retried with
+backoff, honouring `Retry-After`, but only where a repeat cannot run twice: a read, or a
+write to a route that replays the stored result for a repeated `Idempotency-Key` (the API
+answers 409 while the first request is still running). The SDK sends the header on every
+route that reads it:
+
+| Route | SDK call | Key added for you, and retried | Your own `idempotencyKey` |
+| --- | --- | --- | --- |
+| `POST /v1/agent/invoke` | `run()`, `ask()` | yes | yes |
+| `POST /v1/agent/resume` | `resume()` | yes | yes |
+| `POST /v1/agents/{id}/workflow/execute` | `agent.workflow.execute()` | yes | yes |
+| `POST /v1/documents/extract` | `agent.knowledge.extract()` | yes | no |
+| `POST /v1/agent/stream` | `stream()` | no | yes |
+| `POST /v1/chat/completions` | none (use an OpenAI client) | no | no |
+
+On the first four the SDK makes up one key per call and re-sends the same one on every
+retry, so a lost response cannot run or bill twice. A stream is a single attempt and is
+never retried: pass your own `idempotencyKey` and, if you repeat the call, the API streams
+back only the stored `status`, `result` and `done` frames (no `token` frames), or answers
+409 while the first is still running.
+
+```ts
+await agent.resume(target, "yes", { idempotencyKey: "order-4471-approve" });
+await agent.workflow.execute({ message: "go" }, { idempotencyKey: "nightly-2026-11-10" });
+for await (const frame of agent.stream("hi", { user: "u_1", idempotencyKey: "turn-9" })) { … }
+```
+
+A run with `store: false` cannot carry a key (the API answers 422): the SDK adds none and
+therefore never retries it, but a key you pass yourself is still sent so the mistake is
+loud.
+
 ## Streaming
 
-`stream()` yields the API's own named SSE frames, so a `switch` over `event` is
-exhaustive and adding a frame server-side surfaces as a type error rather than silence.
+`stream()` yields the API's own named SSE frames: `status`, `token`, `thinking`, `tool`,
+`needs_input`, `result`, `error` and `done`, plus `reasoning` (signed-in console sessions
+only) and `suggestions` (after `result`, sometimes). A stream starts with `status` and
+always ends with `done`. The frame type is a union you can narrow on `event`, but the
+frame name is read off the wire unchecked: a frame the API adds later reaches your loop
+as an unknown `event`, not as a type error, so keep a branch that ignores names you do
+not know. A failure mid-stream arrives as an `error` frame (`code`, `message`) rather than
+a thrown error, and a stream is never retried automatically.
 
 ```ts
 for await (const frame of agent.stream("where is order #4471?", { user: "u_123" })) {
   if (frame.event === "token") process.stdout.write(frame.data.text);
-  if (frame.event === "tool") console.log(`[${frame.data.name}]`);
-  if (frame.event === "needs_input") console.log(frame.data.question);
-  if (frame.event === "result") console.log(frame.data.output);
+  else if (frame.event === "tool") console.log(`[${frame.data.name}]`);
+  else if (frame.event === "needs_input") console.log(frame.data.question);
+  else if (frame.event === "error") console.error(frame.data.code, frame.data.message);
+  else if (frame.event === "result") console.log("\n" + frame.data.message);
 }
 ```
 
@@ -313,6 +353,13 @@ export async function POST(request: Request) {
 
 Verify against the **raw** body. Parsing and re-serialising the JSON first changes the
 bytes that were signed, and every delivery then fails.
+
+A delivery is a `POST` over HTTPS with `X-Hiro-Signature: sha256=<hex>` (HMAC-SHA256 of
+`<timestamp>.<raw body>`) and `X-Hiro-Timestamp` (Unix seconds). The body is
+`{ id, event_type, payload, livemode }`, and `constructEvent` returns it parsed. Answer 2xx
+within 5 seconds to accept it; anything else is retried, no sooner than 1, 2, 4, then 8
+minutes after the last failure, five attempts in all, after which Hiro gives up on that
+event. Dedupe on `id`, because a retry carries the same one.
 
 ## Errors
 

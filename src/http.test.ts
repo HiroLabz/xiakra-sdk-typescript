@@ -5,6 +5,7 @@ import {
   INVOKE_PATH,
   RESUME_PATH,
   SDK_VERSION,
+  STREAM_PATH,
   TRANSPORT_ERROR_CODE,
   WAND_PATH,
 } from "./constants";
@@ -140,7 +141,8 @@ describe("isReplayable", () => {
     const keyed = { [IDEMPOTENCY_HEADER]: "k" };
     expect(isReplayable("POST", INVOKE_PATH, keyed)).toBe(true);
     expect(isReplayable("POST", "/v1/documents/extract", keyed)).toBe(true);
-    expect(isReplayable("POST", RESUME_PATH, keyed)).toBe(false);
+    expect(isReplayable("POST", RESUME_PATH, keyed)).toBe(true);
+    expect(isReplayable("POST", STREAM_PATH, keyed)).toBe(false);
     expect(isReplayable("POST", ROWS_PATH, keyed)).toBe(false);
     expect(isReplayable("POST", WAND_PATH, keyed)).toBe(false);
   });
@@ -158,8 +160,8 @@ describe("isReplayable", () => {
 /**
  * C1: a stamped key is not proof a replay is safe.
  *
- * Only `/v1/agent/invoke` and `/v1/documents/extract` declare the header; every other
- * write discards it, so retrying one runs its side effect a second time.
+ * Only invoke, resume, extract and workflow execute replay a stored result for the
+ * header; every other write discards it, so retrying one runs its side effect a second time.
  */
 describe("a write the API does not deduplicate", () => {
   const transient = () =>
@@ -169,7 +171,7 @@ describe("a write the API does not deduplicate", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
 
   it.each([
-    ["a resumed HITL turn", RESUME_PATH],
+    ["a stream", STREAM_PATH],
     ["a row insert", ROWS_PATH],
     ["a charged wand call", WAND_PATH],
   ])("is never replayed after a 503: %s", async (_name, path) => {
@@ -184,7 +186,7 @@ describe("a write the API does not deduplicate", () => {
     const fetchMock = transient();
     await expect(
       hiroFetch(
-        RESUME_PATH,
+        WAND_PATH,
         { method: "POST", headers: { [IDEMPOTENCY_HEADER]: "mine" } },
         { ...config, fetch: fetchMock, retryDelayMs: 0 }
       )
@@ -194,7 +196,7 @@ describe("a write the API does not deduplicate", () => {
 
   it("carries no generated key, because the route would only discard it", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
-    await hiroFetch(RESUME_PATH, { method: "POST" }, { ...config, fetch: fetchMock });
+    await hiroFetch(WAND_PATH, { method: "POST" }, { ...config, fetch: fetchMock });
     expect(headersOf(fetchMock)[IDEMPOTENCY_HEADER]).toBeUndefined();
   });
 

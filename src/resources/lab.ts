@@ -20,6 +20,7 @@ import {
   type PageOptions,
 } from "./base";
 import { LIMIT_PARAM } from "../constants";
+import { keyHeaders } from "../http";
 
 export function createEvaluators(call: Call, base: string) {
   const evaluators = `${base}/evaluators`;
@@ -129,7 +130,16 @@ export function createWorkflow(call: Call, base: string) {
       call<T>(`${base}/workflow-from-template/${segment(templateId)}`, post()),
     /** What one run of the canvas is expected to cost. An estimate, not a quote. */
     estimate: <T = JsonObject>() => call<T>(`${workflow}/estimate`),
-    execute: <T = JsonObject>(input: JsonObject = {}) => call<T>(`${workflow}/execute`, post(input)),
+    /**
+     * Run the published canvas. Retried safely: the API replays a repeated key, and the
+     * SDK stamps one when `idempotencyKey` is not given. A body with `store: false`
+     * refuses a key (422), so none is added.
+     */
+    execute: <T = JsonObject>(input: JsonObject = {}, options: { idempotencyKey?: string } = {}) =>
+      call<T>(`${workflow}/execute`, {
+        ...post(input),
+        headers: keyHeaders(options.idempotencyKey),
+      }),
     executions: <T = JsonObject>(options: PageOptions = {}) => call<T>(`${executions}${page(options)}`),
     execution: <T = JsonObject>(executionId: string) => call<T>(one(executionId)),
     cancel: <T = JsonObject>(executionId: string) => call<T>(`${one(executionId)}/cancel`, post()),

@@ -26,7 +26,6 @@ import {
   HTTP_DELETE,
   HTTP_PATCH,
   HTTP_POST,
-  IDEMPOTENCY_HEADER,
   INVOKE_PATH,
   RESUME_PATH,
   STREAM_PATH,
@@ -36,6 +35,7 @@ import { assertEndUser, principalFor } from "./end-user";
 import {
   agentConfig,
   hiroFetch,
+  keyHeaders,
   requestOptions,
   type ClientConfig,
   type HiroRequestInit,
@@ -124,7 +124,13 @@ type RunFields = {
   temperature?: number;
   systemPrompt?: string;
   attachments?: Attachment[];
-  /** Replays the first result instead of buying a second charged model call. */
+  /**
+   * Replays the first result instead of buying a second charged model call.
+   *
+   * Sent on `run`, `resume` and `stream`; the first two also get one automatically and
+   * are retried under it. `stream()` is one attempt and is never retried: a repeat of a
+   * finished run streams back only its stored `status`, `result` and `done` frames.
+   */
   idempotencyKey?: string;
 };
 
@@ -198,7 +204,7 @@ export function createAgent<Output = JsonObject>(
     method: HTTP_POST,
     body: JSON.stringify(body),
     ...requestOptions(options),
-    ...(key === undefined ? {} : { headers: { [IDEMPOTENCY_HEADER]: key } }),
+    ...(key === undefined ? {} : { headers: keyHeaders(key) }),
   });
 
   const handle = {
@@ -235,10 +241,9 @@ export function createAgent<Output = JsonObject>(
      */
     stream(message: string, options: RunOptions = {}): AgentStream<Output> {
       const body = runBody(message, options);
-      return agentStream<Output>(
-        streamEvents<Output>(STREAM_PATH, body, config, requestOptions(options)),
-        config
-      );
+      const headers = keyHeaders(options.idempotencyKey);
+      const events = streamEvents<Output>(STREAM_PATH, body, config, requestOptions(options), headers);
+      return agentStream<Output>(events, config);
     },
 
     /**
@@ -267,7 +272,7 @@ export function createAgent<Output = JsonObject>(
           ? { message: answer }
           : { resume_payload: answer }),
       });
-      return call<RunResult<Output>>(RESUME_PATH, runInit(body, options));
+      return call<RunResult<Output>>(RESUME_PATH, runInit(body, options, options.idempotencyKey));
     },
 
     /** Draft one console field's value with a single model call. */

@@ -4,8 +4,9 @@
  * Retries only the statuses the API declares transient, honours `Retry-After`
  * when present so a 429 backs off by the server's clock rather than ours, and
  * only replays a request that cannot duplicate a side effect: a read, or a write
- * to one of the two routes that actually deduplicate on `Idempotency-Key`.
- * Retrying a bare `POST /v1/agent/resume` would run — and bill — the agent twice.
+ * to one of the routes that replay a stored result for a repeated `Idempotency-Key`
+ * (invoke, resume, extract and workflow execute). Retrying a bare write to any other
+ * route would run — and bill — it twice.
  */
 
 import { deadline, type Deadline } from "./abort";
@@ -35,6 +36,7 @@ import {
   TRANSPORT_ERROR_CODE,
   TRANSPORT_ERROR_STATUS,
   USER_AGENT_HEADER,
+  WORKFLOW_EXECUTE_PATTERN,
 } from "./constants";
 import {
   errorFromHttpResponse,
@@ -169,15 +171,21 @@ export function agentConfig(config: ClientConfig, agentId: string): ClientConfig
   return { ...config, headers: mergeHeaders(config.headers, { [AGENT_SELECTOR_HEADER]: agentId }) };
 }
 
+/** The `Idempotency-Key` header for a caller-supplied key, or none. */
+export function keyHeaders(key: string | undefined): Record<string, string> {
+  return key === undefined ? {} : { [IDEMPOTENCY_HEADER]: key };
+}
+
 /** A path without its query string, which is what the allowlist is keyed by. */
 export function routeOf(path: string): string {
   const query = path.indexOf(QUERY_SEPARATOR);
   return query === -1 ? path : path.slice(0, query);
 }
 
-/** Whether the API deduplicates writes to this route on `Idempotency-Key`. */
+/** Whether the SDK may stamp and replay writes to this route on `Idempotency-Key`. */
 export function honoursIdempotency(path: string): boolean {
-  return IDEMPOTENT_PATHS.has(routeOf(path));
+  const route = routeOf(path);
+  return IDEMPOTENT_PATHS.has(route) || WORKFLOW_EXECUTE_PATTERN.test(route);
 }
 
 /** Whether re-sending this request cannot duplicate a side effect. */
