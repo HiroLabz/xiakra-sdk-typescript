@@ -24,7 +24,7 @@ import {
 } from "./constants";
 import { requireBaseUrl } from "./base-url";
 import { AgentIdError } from "./errors";
-import { hiroFetch, type ClientConfig, type HiroRequestInit } from "./http";
+import { hideApiKey, hiroFetch, type ClientConfig, type HiroRequestInit } from "./http";
 import { createRaw } from "./raw";
 import { readEnv } from "./runtime";
 import { segment, type Call } from "./resources/base";
@@ -72,12 +72,12 @@ export function resolveConfig(overrides: ClientOptions = {}): ClientConfig {
         "on your server."
     );
   }
-  return {
+  return hideApiKey({
     ...overrides,
     apiKey,
     baseUrl: requireBaseUrl(overrides.baseUrl, readEnv(API_BASE_ENV)),
     product: overrides.product ?? readEnv(PRODUCT_ENV) ?? DEFAULT_PRODUCT,
-  };
+  });
 }
 
 /**

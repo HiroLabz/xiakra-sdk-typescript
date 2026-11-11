@@ -63,6 +63,27 @@ export type ClientConfig = {
   headers?: Record<string, string>;
 };
 
+/**
+ * A copy of the config whose `apiKey` is readable but neither enumerable nor printable.
+ *
+ * An enumerable key shows in `util.inspect`, `console.log`, `JSON.stringify` and a spread
+ * copy. A non-enumerable data property still shows under `showHidden`, which `%o` uses, so
+ * the key sits behind an accessor: inspection prints `[Getter/Setter]`, never the value.
+ * Every config the SDK builds goes through here.
+ */
+export function hideApiKey(config: ClientConfig): ClientConfig {
+  const { apiKey: initial, ...rest } = config;
+  let apiKey = initial;
+  return Object.defineProperty(rest, "apiKey", {
+    get: () => apiKey,
+    set: (value: string) => {
+      apiKey = value;
+    },
+    enumerable: false,
+    configurable: true,
+  }) as ClientConfig;
+}
+
 /** What a response carried beside its body, for a caller that logs request ids. */
 export type ResponseMeta = { status: number; requestId: string | undefined };
 
@@ -168,7 +189,11 @@ export function authHeaders(config: ClientConfig, accept: string): Record<string
  * and the wrong agent's bill.
  */
 export function agentConfig(config: ClientConfig, agentId: string): ClientConfig {
-  return { ...config, headers: mergeHeaders(config.headers, { [AGENT_SELECTOR_HEADER]: agentId }) };
+  return hideApiKey({
+    ...config,
+    apiKey: config.apiKey,
+    headers: mergeHeaders(config.headers, { [AGENT_SELECTOR_HEADER]: agentId }),
+  });
 }
 
 /** The `Idempotency-Key` header for a caller-supplied key, or none. */

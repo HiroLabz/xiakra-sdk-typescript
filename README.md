@@ -409,6 +409,8 @@ A secret key (`hiro_sk_…`) is refused when the client is constructed in a brow
 anyone can read it out of your bundle. Use a publishable key (`hiro_pk_…`) client-side
 and keep the secret one on your server.
 
+The key is held on `client.config` as a non-enumerable accessor: `console.log(client)`, `util.inspect`, `JSON.stringify` and `%o` never print it, and it is sent only in the `Authorization` header.
+
 ## Governance
 
 Workspace-wide groups for oversight. They need an API key with the matching permissions.
