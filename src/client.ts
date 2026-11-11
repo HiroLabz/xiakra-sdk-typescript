@@ -4,6 +4,7 @@
  * did not exist when the client was generated.
  */
 
+import { createGuardrails } from "./resources/guardrails";
 import {
   createAgent,
   createIsolatedAgent,
@@ -187,6 +188,8 @@ export function createClient(overrides: ClientOptions = {}) {
     documents: createDocuments(call),
     conversations: createWorkspaceConversations(call),
     feedback: createWorkspaceFeedback(call),
+    /** Check text against the workspace guardrail policies. */
+    guardrails: createGuardrails(call),
     memory: createWorkspaceMemory(call),
     /** The shared business context: knowledge, facts and tables every agent reads. */
     workspace: createSharedWorkspace(call),

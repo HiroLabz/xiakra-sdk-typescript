@@ -5,7 +5,17 @@
  * up the third-party accounts and schedules that cause the next one.
  */
 
-import { DEFAULT_MEMORY_KIND, DEFAULT_SEARCH_LIMIT, LIMIT_PARAM } from "../constants";
+import {
+  COMMENTS_PATH,
+  DEFAULT_MEMORY_KIND,
+  DEFAULT_SEARCH_LIMIT,
+  LIMIT_PARAM,
+  OBSERVABILITY_RUNS_PATH,
+  OFFSET_PARAM,
+  RUNS_EXPORT_PATH,
+  RUNS_IMPORT_PATH,
+} from "../constants";
+import { filterParam, type Filters } from "../run-filters";
 import type { JsonObject } from "../types";
 import { createConversationBranches } from "./branches";
 import {
@@ -68,14 +78,109 @@ export function createRuns(call: Call, base: string) {
     /** The action receipts this one run produced. */
     receipts: <T = JsonObject[]>(runId: string) =>
       call<T>(`${base}/runs/${segment(runId)}/receipts`),
+    /**
+     * This agent's runs matching `filter`, newest first unless sorted. `filter` is a list of
+     * conditions (`where("status", "is", "error")`) or the compact
+     * `status~is~error;cost_usd~gt~0.02` text; `text` searches previews, details and ids.
+     */
+    search: <T = JsonObject>(filter: Filters = [], options: RunSearchOptions = {}) =>
+      call<T>(
+        `${OBSERVABILITY_RUNS_PATH}${query({
+          agent_id: agentId(base),
+          filter: filterParam(filter),
+          search: options.text,
+          sort: options.sort,
+          direction: options.direction,
+          [LIMIT_PARAM]: options.limit,
+          [OFFSET_PARAM]: options.offset,
+        })}`
+      ),
+    /**
+     * This agent's matching runs as a JSON document (`format: "csv"` gives text). `steps` adds
+     * each run's steps and `payloads` their input and output, which needs the permission to
+     * read content. The JSON document can be given to `importRuns`.
+     */
+    export: <T = JsonObject>(filter: Filters = [], options: RunExportOptions = {}) =>
+      call<T>(
+        `${RUNS_EXPORT_PATH}${query({
+          agent_id: agentId(base),
+          filter: filterParam(filter),
+          format: options.format ?? "json",
+          run_ids: options.runIds?.length ? options.runIds.join(",") : undefined,
+          include:
+            [options.steps ? "steps" : "", options.payloads ? "payloads" : ""]
+              .filter(Boolean)
+              .join(",") || undefined,
+        })}`
+      ),
+    /**
+     * Store the runs of an exported JSON document; ones already stored are skipped. Every run
+     * must belong to a Hiro agent in this workspace. The answer lists the run ids
+     * `imported`, `skipped` and `failed`.
+     */
+    importRuns: <T = JsonObject>(document: JsonObject) =>
+      call<T>(RUNS_IMPORT_PATH, post(document)),
   };
 }
+
+export type RunSearchOptions = {
+  text?: string;
+  sort?: string;
+  direction?: "asc" | "desc";
+  limit?: number;
+  offset?: number;
+};
+
+export type RunExportOptions = {
+  runIds?: readonly string[];
+  steps?: boolean;
+  payloads?: boolean;
+  format?: "json" | "csv";
+};
+
+function agentId(base: string): string {
+  return decodeURIComponent(base.slice(base.lastIndexOf("/") + 1));
+}
+
+export type CommentTarget = "run" | "span" | "conversation";
+
+export type ScoreTarget = {
+  runId?: string;
+  spanId?: string;
+  conversationId?: string;
+  comment?: string;
+};
+
+const AGENT_FEEDBACK_SUFFIX = "/trace-feedback";
 
 export function createFeedback(call: Call, base: string) {
   return {
     list: <T = JsonObject[]>(options: LimitOptions = {}) =>
       call<T>(`${base}/feedback${page(options)}`),
     summary: <T = JsonObject>() => call<T>(`${base}/feedback/summary`),
+    /**
+     * Score a run, one of its steps, or a conversation with one of your score types.
+     * `scoreType` is the score type's id; name the run, the step (with its run) or the
+     * conversation. `value` must fit the score type: a boolean, a number in range, or a category.
+     */
+    score: <T = JsonObject>(scoreType: string, value: boolean | number | string, target: ScoreTarget) =>
+      call<T>(
+        `${base}${AGENT_FEEDBACK_SUFFIX}`,
+        post({
+          config_id: scoreType,
+          value,
+          ...(target.runId === undefined ? {} : { run_id: target.runId }),
+          ...(target.spanId === undefined ? {} : { span_id: target.spanId }),
+          ...(target.conversationId === undefined ? {} : { conversation_id: target.conversationId }),
+          ...(target.comment === undefined ? {} : { comment: target.comment }),
+        })
+      ),
+    /** Add a comment to a `run`, `span` or `conversation` by its id. */
+    comment: <T = JsonObject>(targetKind: CommentTarget, targetId: string, body: string) =>
+      call<T>(
+        COMMENTS_PATH,
+        post({ target_kind: targetKind, target_id: targetId, body })
+      ),
   };
 }
 

@@ -433,6 +433,68 @@ await client.operations.stopJobs();
 await client.agents.bulk("pause", { teamId }); // or { agentIds: [...] }
 ```
 
+## Send traces: `@hiro-ai/sdk/observe`
+
+Send an agent you already run, wherever it runs, to Xiakra as traces. It mirrors the Python SDK's `hiro_ai.observe`: the same attribute names, the same capture and anonymizer rules, the same flush report.
+
+```sh
+npm i @hiro-ai/sdk @opentelemetry/api @opentelemetry/core @opentelemetry/context-async-hooks \
+  @opentelemetry/resources @opentelemetry/sdk-trace-base @opentelemetry/exporter-trace-otlp-http
+```
+
+The OpenTelemetry packages are optional peers of the SDK, so the rest of `@hiro-ai/sdk` never needs them.
+
+```ts
+import { init, observe, step, updateCurrentRun, flush } from "@hiro-ai/sdk/observe";
+
+await init({ captureContent: true }); // key from HIRO_OBSERVE_KEY, host from HIRO_API_BASE
+
+const answer = observe(async (question: string) => {
+  updateCurrentRun({ tags: ["checkout"], metadata: { plan: "pro" }, sessionId: "c_42" });
+  return step("lookup", { kind: "tool", costUsd: 0.0279 }, () => search(question));
+}, { name: "answer" });
+
+await answer("Where is my order?");
+const report = await flush(); // { exported, dropped, timedOut, rejection?, ok }
+```
+
+- **`init(options)`** resolves `true` when tracing is on. It never throws: with no key, a missing peer package or a bad base it warns once and resolves `false`, and every other call becomes a plain call. The key comes from `apiKey`, then `HIRO_OBSERVE_KEY`, then a `.env` file in the working directory, and travels only in the `Authorization` header. There is no default host.
+- **`observe(fn, options)`** wraps a sync or async function, or a generator, as a step. The outermost call is the run; nested calls nest. Arguments (one argument as itself, several as a list) and the return value are recorded unless `captureInput` or `captureOutput` is `false`.
+- **`step(name, options?, fn)`** runs `fn` as a step of the run. `kind` is `model`, `tool`, `subagent`, `workflow`, `retrieval`, `embedding`, `reranker` or `guardrail`. The callback receives a handle with `update()` and `attach()`.
+- **`trace(name, { sessionId, userId }, fn)`** marks one conversation turn.
+- **`updateCurrentStep(fields)`** and **`updateCurrentRun(fields)`** add input, output, metadata, tags and `costUsd`. Tags and metadata accumulate. A step's tags also show on the run.
+- **`setEnvironment(name)`** stamps `hiro.environment` on every span that ends afterwards. **`logFlow(graph)`** records the run's agent graph. **`costUsd`** is your own cost in USD and wins over an estimate.
+- **`attach(data, { name, mime, agentId })`** uploads text, bytes or `{ path }` against the current step, in the background, up to 5 MB. Nothing is sent with `captureContent: false`.
+- **`inject(headers)`**, **`extract(headers)`** and **`continueTrace(headers, fn)`** carry a W3C `traceparent` between services, so two agents share one trace.
+- **`new Client().run(name, options)`** starts a run by hand and returns a `Step` with `step()`, `update()`, `attach()` and `end()`, for code where a callback does not fit.
+- **`flush(timeoutMs)`** sends everything buffered and returns what happened since the last flush. `report.ok` is true when nothing was dropped and the flush finished in time. Call it before a short-lived process exits; a normal exit flushes once on its own.
+- **`disable()`**, **`enable()`** and `HIRO_OBSERVE_DISABLED=1` switch it all off for the process.
+
+`captureContent: false` keeps prompts, messages, replies, tool payloads, exception messages and attachments inside the process. `anonymizeFields: ["email"]` replaces the named attributes before export, also inside JSON payloads, and `anonymize(key, value)` then sees every attribute and returns the value to send, or `undefined` to drop it.
+
+Only GenAI spans and the spans observe opens are exported, so an app's HTTP and database spans stay out. When the app already registered an OpenTelemetry provider that accepts a span processor, observe joins it; otherwise it exports from its own.
+
+### Frameworks
+
+Model-call libraries are traced through opt-in helpers, because an ES module cannot be patched from outside:
+
+```ts
+import * as OpenAI from "openai";
+import * as Anthropic from "@anthropic-ai/sdk";
+import { instrumentOpenAI, instrumentAnthropic, vercelAiTelemetry } from "@hiro-ai/sdk/observe";
+import { OpenTelemetry } from "@ai-sdk/otel";
+
+await instrumentOpenAI(OpenAI);       // needs @arizeai/openinference-instrumentation-openai
+await instrumentAnthropic(Anthropic); // needs @arizeai/openinference-instrumentation-anthropic
+
+// Vercel AI SDK 7
+await generateText({ model, prompt, telemetry: vercelAiTelemetry({ openTelemetry: OpenTelemetry }) });
+// Vercel AI SDK 4 to 6
+await generateText({ model, prompt, experimental_telemetry: vercelAiTelemetry() });
+```
+
+Each helper follows `captureContent`.
+
 ## Coverage
 
 Which API operations this SDK reaches, and which are deliberately raw-only:

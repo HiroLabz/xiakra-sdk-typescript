@@ -42,6 +42,14 @@ export {
   type Version,
 } from "./agent-resources";
 export { createRaw, type RawBody, type RawClient } from "./raw";
+export {
+  decodeFilters,
+  encodeFilters,
+  filterParam,
+  where,
+  type FilterCondition,
+  type Filters,
+} from "./run-filters";
 export { runFields, type KnowledgeOptions, type SchemaOption } from "./run-fields";
 export {
   extractForm,

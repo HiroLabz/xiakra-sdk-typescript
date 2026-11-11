@@ -138,6 +138,11 @@ export const INSTANCES_PATH = "/v1/instances";
 export const DOCUMENTS_PATH = "/v1/documents";
 export const CONVERSATIONS_PATH = "/v1/conversations";
 export const FEEDBACK_PATH = "/v1/feedback";
+export const COMMENTS_PATH = "/v1/comments";
+export const OBSERVABILITY_RUNS_PATH = "/v1/observability/runs";
+export const RUNS_EXPORT_PATH = `${OBSERVABILITY_RUNS_PATH}/export`;
+export const RUNS_IMPORT_PATH = `${OBSERVABILITY_RUNS_PATH}:import`;
+export const GUARDRAIL_CHECK_PATH = "/v1/guardrails/check";
 export const MEMORY_SEARCH_PATH = "/v1/memory/search";
 export const INGEST_PATH = "/v1/ingest";
 

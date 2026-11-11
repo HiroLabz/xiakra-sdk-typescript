@@ -39,6 +39,7 @@ import {
   createSpec,
 } from "./resources/control";
 import { createKnowledge } from "./resources/knowledge";
+import { createPlayground } from "./resources/playground";
 import {
   createAnnotationQueues,
   createDatasets,
@@ -112,6 +113,7 @@ export function createResources(agentId: string, config: ClientConfig) {
     plans: createPlans(call, base),
     workflow: createWorkflow(call, base),
     agentTests: createAgentTests(call, base),
+    playground: createPlayground(call, base),
   };
 }
 
