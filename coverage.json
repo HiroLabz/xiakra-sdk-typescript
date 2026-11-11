@@ -416,6 +416,9 @@
     "/v1/tenant/channels/telegram": "Workspace-level channel keys owned by the console, like /v1/tenant/channels. An SDK caller connects a number or bot to one agent through /v1/agents/{agent_id}/chat-channels instead.",
     "/v1/tool-connections": "Console-session-only by design: a member's own coding-tool connections refuse an API key with 403, so nothing an SDK holds can authenticate to it.",
     "/v1/tool-connections/{tool_connection_id}": "Console-session-only by design: a member's own coding-tool connections refuse an API key with 403, so nothing an SDK holds can authenticate to it.",
-    "/v1/tool-connections/{tool_connection_id}/activity": "Console-session-only by design: a member's own coding-tool connections refuse an API key with 403, so nothing an SDK holds can authenticate to it."
+    "/v1/tool-connections/{tool_connection_id}/activity": "Console-session-only by design: a member's own coding-tool connections refuse an API key with 403, so nothing an SDK holds can authenticate to it.",
+    "/v1/alerts/draft": "Alert drafts are written by the console's alert editor; the SDK has no use for them yet.",
+    "/v1/conversations/{conversation_id}/pending-interrupt": "Reading what a conversation is paused on serves a chat surface that reloads; an SDK caller already holds the pause from its own run. Reach it through raw if needed.",
+    "/v1/tools/draft": "Tool drafts are written by the console's tool editor; the SDK has no use for them yet."
   }
 }
