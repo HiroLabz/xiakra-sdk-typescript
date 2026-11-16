@@ -27,10 +27,15 @@
       "import": "./dist/observe.js",
       "default": "./dist/observe.js"
     },
+    "./connect": {
+      "types": "./dist/connect.d.ts",
+      "import": "./dist/connect.js",
+      "default": "./dist/connect.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsup --entry.index src/index.ts --entry.cli src/cli.ts --entry.observe src/observe/index.ts --format esm --dts --clean",
+    "build": "tsup --entry.index src/index.ts --entry.cli src/cli.ts --entry.observe src/observe/index.ts --entry.connect src/connect/index.ts --format esm --dts --clean",
     "prepare": "npm run build",
     "test": "vitest run",
     "lint": "eslint src",

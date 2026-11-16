@@ -21,6 +21,7 @@ import type {
   SpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
 import {
+  ATTR_CONFIG_VERSION,
   ATTR_ENVIRONMENT,
   CAPTURE_CONTENT_ATTR,
   hasRules,
@@ -203,6 +204,16 @@ export function reportPartialSuccess(
   return true;
 }
 
+/** Tag a starting span with the config version `connect()` serves, when there is one. */
+export function stampConfigVersion(span: Span): void {
+  try {
+    const version = runtime.configVersion?.();
+    if (version !== null && version !== undefined) span.setAttribute(ATTR_CONFIG_VERSION, version);
+  } catch {
+    // A version that cannot be read is never worth a span.
+  }
+}
+
 export type ProcessorOptions = {
   captureContent: boolean;
   rules?: AnonymizerRules;
@@ -225,7 +236,9 @@ export class HiroSpanProcessor implements SpanProcessor {
   }
 
   onStart(span: Span, parentContext: Context): void {
-    if (!this.stopped) this.inner.onStart(span, parentContext);
+    if (this.stopped) return;
+    stampConfigVersion(span);
+    this.inner.onStart(span, parentContext);
   }
 
   private prepared(span: ReadableSpan): ReadableSpan {

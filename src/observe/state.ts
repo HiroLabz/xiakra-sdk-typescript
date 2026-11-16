@@ -81,6 +81,12 @@ export class Runtime {
   forcedEnabled: boolean | undefined;
   counts = new ExportCounts();
   teardown: Array<() => void> = [];
+  /**
+   * The config version `connect()` is serving, read as each span starts and stamped as
+   * `xiakra.config_version`. It belongs to the connected agent, not to the pipeline, so
+   * `reset()` leaves it; the agent clears it on `close()`.
+   */
+  configVersion: (() => number | null) | undefined;
 
   reset(): void {
     this.processor = undefined;
