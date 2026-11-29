@@ -4,12 +4,12 @@
   "description": "Typed, generated client for the Xiakra platform.",
   "keywords": ["hiro", "agents", "ai", "sdk", "codegen"],
   "license": "Apache-2.0",
-  "homepage": "https://github.com/HiroLabz/hiro-ai-sdk-typescript#readme",
+  "homepage": "https://github.com/HiroLabz/xiakra-sdk-typescript#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/HiroLabz/hiro-ai-sdk-typescript.git"
+    "url": "git+https://github.com/HiroLabz/xiakra-sdk-typescript.git"
   },
-  "bugs": { "url": "https://github.com/HiroLabz/hiro-ai-sdk-typescript/issues" },
+  "bugs": { "url": "https://github.com/HiroLabz/xiakra-sdk-typescript/issues" },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
