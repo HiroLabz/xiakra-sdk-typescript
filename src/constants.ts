@@ -19,7 +19,7 @@ export const DEFAULT_PRODUCT = "hiro-console";
  */
 export const SDK_VERSION = "0.1.0";
 export const SDK_LANGUAGE = "js";
-export const SDK_PRODUCT = "hiro-sdk-typescript";
+export const SDK_PRODUCT = "xiakra-sdk-typescript";
 
 export const REQUEST_TIMEOUT_MS = 60_000;
 /** A stream is idle when nothing arrives for this long — not when it has run this long. */
