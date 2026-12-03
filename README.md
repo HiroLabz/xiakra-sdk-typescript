@@ -495,6 +495,76 @@ await generateText({ model, prompt, experimental_telemetry: vercelAiTelemetry() 
 
 Each helper follows `captureContent`.
 
+## Connected agents: `connect()`
+
+Keep your agent code and edit its instructions in Xiakra Studio. Publish there and every
+running copy picks the change up within about 30 seconds, with no redeploy. It mirrors the
+Python SDK's `hiro_ai.connect()`.
+
+```ts
+import { connect } from "@hiro-ai/sdk/connect";
+
+const agent = await connect({ fallbackInstructions: "You are a helpful support agent." });
+
+const system = agent.instructions; // the version published for this environment
+agent.version;                     // 3, or null while running on the fallback
+agent.source;                      // "live", "cache" or "fallback"
+```
+
+- It reads `HIRO_OBSERVE_KEY`, `HIRO_AGENT_ID` and `HIRO_API_BASE` (or `apiKey`, `agentId`,
+  `baseUrl`); the key and host may also come from a `.env` file in the working directory. The
+  key needs the `connected:config` scope, plus `connected:tools` and `connected:gates` for the
+  tool and gate calls below. Keys created on the connect page have all three; older keys only
+  send traces. A missing key or agent id throws; a network error never does.
+- Each environment (development, production) is served the version pinned to it. Publishing
+  updates development; production changes only when you promote a version in Studio.
+- If Xiakra is unreachable, the agent keeps the version it has, then the last copy saved in
+  `.xiakra/cache/` (`cacheDir`), then `fallbackInstructions`. Polling runs on an unref'd timer,
+  backs off on failure and never throws; check `agent.source`. `agent.refresh()` pulls now
+  and `agent.close()` stops polling.
+- When observe's `init()` is running, new spans carry `xiakra.config_version`, so traces show
+  which instructions produced them.
+
+Tools and gates:
+
+```ts
+import { jsonSchema } from "ai";
+
+await agent.registerTools({ lookupOrder, issueRefund });       // show your code's tools in Studio
+const tools = agent.gate({ lookupOrder, issueRefund });         // hold calls a rule says need approval
+const verdict = await agent.checkInput(userMessage);            // guardrails, when Studio turns them on
+const reply = await agent.tool("slack_get_message").call({ channel: "C1", timestamp: "1.2" });
+const managed = { slack_get_message: agent.tool("slack_get_message").asVercelTool(jsonSchema) };
+```
+
+- **`registerTools(tools, { framework })`** reports names, descriptions and input schemas,
+  never arguments or results. It reads Vercel AI SDK tools in a record keyed by name, OpenAI
+  function tools, Anthropic tools, LangChain.js tools and plain named functions (with an empty
+  schema). zod schemas are converted with their own `toJSONSchema()`. It resolves how many it
+  reported, or 0 when Xiakra could not be reached; it never rejects.
+- **`checkInput(text)`**, **`checkOutput(text)`** and **`checkToolResult(text)`** resolve a
+  verdict: `decision` (`allow`, `flag`, `block` or `redact`), `reasons`, `allowed` and
+  `text(original)`, which returns the redacted text when there is one. With no guardrails
+  configured they allow without a network call.
+- **`guardToolCall(name, args, { timeoutSeconds })`** resolves whether one call may run. A call
+  no approval rule names is allowed without a network call. A held call waits while a person
+  decides, up to Studio's approval timeout, and is refused when the approval is rejected,
+  expires or times out.
+- **`gate(tool, { onRefuse, name })`** puts that check in front of every call of a function, a
+  Vercel AI SDK tool (or record of them) or a LangChain.js tool. A refused call returns
+  `Tool call refused: <reason>` for the model to read, or throws `ToolCallRefusedError` with
+  `onRefuse: "throw"`. A Vercel tool alone has no name, so pass `{ name }` or gate the record.
+- **`agent.tools`** and **`agent.tool(key)`** are the Xiakra-managed tools this environment is
+  served. `call(args)` runs one in Xiakra with the workspace's credential, after the approval
+  check, and resolves its output or a readable `Tool call failed: <message>`.
+  `openaiSchema()`, `anthropicSchema()` and `asVercelTool(jsonSchema)` hand it to a model SDK.
+- When Xiakra cannot answer a check, the environment's fail mode decides: guardrails fail
+  open by default and approvals fail closed. A guardrail verdict decided that way has
+  `skipped: true`; an approval that fails open has `decision: "skipped"`.
+- The SDK tells Xiakra which gates this process applies (`reportInstance()`), so Studio never
+  shows a gate as enforced when your code does not call it. Text and arguments are sent with
+  `capture_content` from `captureContent`, else observe's setting.
+
 ## Coverage
 
 Which API operations this SDK reaches, and which are deliberately raw-only:
