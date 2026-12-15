@@ -29,6 +29,7 @@ export const ATTR_COST_USD = "hiro.cost_usd";
 export const ATTR_SPAN_KIND = "openinference.span.kind";
 export const ATTR_INPUT = "input.value";
 export const ATTR_OUTPUT = "output.value";
+export const ATTR_CONFIG_VERSION = "xiakra.config_version";
 export const ATTR_SESSION_ID = "session.id";
 export const ATTR_USER_ID = "user.id";
 export const ENV_FILE_NAME = ".env";
